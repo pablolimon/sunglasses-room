@@ -24,15 +24,16 @@ renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(WHITE);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
 const half = { w: 1, h: 1 }, eye = new THREE.Vector3(), target = new THREE.Vector3();
 
-function placeEye() { // off-axis frustum: the pane stays put, the eye moves behind it
-  camera.position.copy(eye); const n = .5, k = n / (WINDOW + eye.z), y = eye.y;
-  camera.projectionMatrix.makePerspective((-half.w - eye.x) * k, (half.w - eye.x) * k, (half.h - y) * k, (-half.h - y) * k, n, 40);
+let pane = 6; // distance to the middle of the product. The window is measured there, so the product stays put and the view moves around it
+function placeEye(x, y) { // off-axis frustum: the pane stays put, the eye moves in front of it
+  camera.position.set(x, y, eye.z); const n = .5, k = n / (pane + eye.z), s = pane / WINDOW, w = half.w * s, h = half.h * s;
+  camera.projectionMatrix.makePerspective((-w - x) * k, (w - x) * k, (h - y) * k, (-h - y) * k, n, 60);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); camera.updateMatrixWorld();
 }
 
 // ---------- product ----------
 const stage = new THREE.Group(), turntable = new THREE.Group(); stage.add(turntable); scene.add(stage);
-let yaw = -.62, yawTo = -.62, spin = 0, rise = .37, riseTo = .37; // rise: height of the viewpoint, 0 = level with the floor
+let yaw = -.62, yawTo = -.62, spin = 0, rise = .37, riseTo = .37, over = 0; // rise: height of the viewpoint, 0 = level with the floor
 const depth = { near: 1, top: 1 }; // how far behind the pane the product stands
 const LIGHT = new THREE.Vector3(-.1, 1, -.12); // a big softbox almost straight above
 
@@ -121,16 +122,19 @@ function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; const s = now / 1000;
   head.update(now);
   const tracked = head.active, idle = tracked ? .15 : now - aim.at > 2500 ? 1 : .35, drift = calm ? 0 : idle;
-  const up = REACH.up * WINDOW, down = Math.min(up, rise * WINDOW * .7), y = (v) => v < 0 ? v * down : v * up; // never below the floor
-  if (tracked) target.set(soft(head.pos.x * GAIN, REACH.x, REACH.x) * WINDOW, soft(head.pos.y * GAIN, down / WINDOW, REACH.up) * WINDOW, soft(head.pos.z * GAIN * .8, REACH.in, REACH.out) * WINDOW);
+  const up = THREE.MathUtils.lerp(REACH.up, .36, over) * WINDOW, down = Math.min(up, rise * WINDOW * .7), y = (v) => v < 0 ? v * down : v * up; // never below the floor
+  if (tracked) target.set(soft(head.pos.x * GAIN, REACH.x, REACH.x) * WINDOW, soft(head.pos.y * GAIN, down / WINDOW, up / WINDOW) * WINDOW, soft(head.pos.z * GAIN * .8, REACH.in, REACH.out) * WINDOW);
   else target.set(aim.x * REACH.x * .8 * WINDOW, y(aim.y * .8), 0);
   target.x += Math.sin(s * .31) * .02 * WINDOW * drift; target.y += Math.sin(s * .23 + 1) * .006 * WINDOW * drift; target.z += Math.sin(s * .17) * .01 * WINDOW * drift;
   eye.lerp(target, 1 - Math.exp(-dt * (tracked ? 16 : 3.2))); if (fixed) eye.fromArray(fixed);
   yaw += (yawTo - yaw) * (1 - Math.exp(-dt * 7)); turntable.rotation.y = yaw; shadow.update(yaw, glasses.scale.x);
   // the whole set tips around the product, so each view gets its own height while the screen stays a straight window
-  rise += (riseTo - rise) * (1 - Math.exp(-dt * 5)); const over = THREE.MathUtils.smoothstep(rise, .4, 1.5), h = 18 * glasses.scale.x;
-  stage.position.set(0, -h * Math.cos(rise), -WINDOW - THREE.MathUtils.lerp(depth.near, depth.top, over) - h * Math.sin(rise)); stage.rotation.x = rise; scene.environmentRotation.x = THREE.MathUtils.lerp(rise, .66, over); // from above, the dark room stays behind the viewer
-  placeEye(); renderer.render(scene, camera);
+  rise += (riseTo - rise) * (1 - Math.exp(-dt * 5)); over = THREE.MathUtils.smoothstep(rise, .4, 1.5); pane = WINDOW + THREE.MathUtils.lerp(depth.near, depth.top, over);
+  // Seen from above the product lies flat against the window, where a moving eye would barely see round it. There the set turns instead.
+  const h = 18 * glasses.scale.x, tip = rise + over * 1.2 * Math.atan(eye.y / WINDOW), turn = -over * 1.3 * Math.atan(eye.x / WINDOW), back = h * Math.sin(tip);
+  stage.rotation.set(tip, turn, 0, 'YXZ'); stage.position.set(-back * Math.sin(turn), -h * Math.cos(tip), -pane - back * Math.cos(turn));
+  scene.environmentRotation.x = THREE.MathUtils.lerp(rise, .66, over); // from above, the dark room stays behind the viewer
+  placeEye(eye.x * (1 - over), eye.y * (1 - over)); renderer.render(scene, camera);
   // if the device cannot keep up, trade resolution for smoothness
   if (ready && !document.hidden && dt < .1) { slow += dt; if (++frames === 90) { if (slow / 90 > 1 / 48 && ratio > 1) { ratio = Math.max(1, ratio - .25); resize(); } slow = frames = 0; } }
 }
@@ -142,7 +146,7 @@ try {
   environment(); glasses = await createGlasses(); turntable.add(glasses);
   shadow = new FloorShadow(renderer, glasses, { size: FLOOR_SIZE, light: LIGHT, spread: .55, perFrame: coarse ? 16 : 32, pixels: coarse ? 768 : 1280 });
   floor = createFloor(shadow, FLOOR_SIZE); stage.add(floor); resize();
-  placeEye(); await renderer.compileAsync(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
+  placeEye(0, 0); await renderer.compileAsync(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
   new IntersectionObserver(([e]) => { last = performance.now(); renderer.setAnimationLoop(e.isIntersecting ? frame : null); }).observe(canvas); // rests while scrolled out of sight
   setTimeout(() => { document.body.classList.add('ready'); ready = true; }, 150);
   setTimeout(() => { if (!head.on && !embed) $('#ask').hidden = false; }, 3200);

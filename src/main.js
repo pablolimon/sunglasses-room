@@ -1,44 +1,47 @@
 import * as THREE from 'three';
 import { createGlasses } from './glasses.js';
 import { FloorShadow } from './shadow.js';
-import { createRoom } from './room.js';
+import { createFloor, WHITE } from './floor.js';
 import { HeadTracker } from './head.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#scene'), coarse = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const params = new URLSearchParams(location.search);
 
 // ---------- the window ----------
-// The screen is the open side of a white room, WINDOW metres in front of the resting eye.
-const WINDOW = 1.5, HALF_W = 1, HALF_H = .5625, DEPTH = 3.2;
-let rest = .3;                                       // resting eye height above the middle of the screen: looking slightly down
-const REACH = { x: .85, up: .36, down: .42, in: .5, out: .4 }; // how far the eye may travel
-const GAIN = 4;                                      // scene metres per real metre of head movement
-const FLOOR_SIZE = 4.4;
+// The screen is a pane of glass, WINDOW in front of the resting eye. The eye stands LENS millimetres from the product,
+// as far as the camera that took the product photos: a long lens, so nothing looks swollen.
+const LENS = 620, HALF_W = 1, HALF_H = .5625;
+let WINDOW = 5.5;
+const REACH = { x: .38, up: .17, in: .2, out: .18 }; // how far the eye may travel, relative to WINDOW
+const GAIN = 2;                                      // strength of head movement
+const VIEWS = { front: [0, .08], side: [-1.25, .2], top: [Math.PI, Math.PI / 2] }; // turn, height of the viewpoint (radians); from above, the front points up the screen
+const FLOOR_SIZE = 6;
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { fail('This scene needs WebGL 2, which this browser has turned off.'); throw new Error('no webgl'); }
-renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(0xf4f4f3);
+renderer.toneMapping = THREE.NoToneMapping; renderer.setClearColor(WHITE);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
-const half = { w: 1, h: 1 }, eye = new THREE.Vector3(0, .3, 0), target = new THREE.Vector3();
+const half = { w: 1, h: 1 }, eye = new THREE.Vector3(), target = new THREE.Vector3();
 
 function placeEye() { // off-axis frustum: the pane stays put, the eye moves behind it
-  camera.position.copy(eye); const n = .05, k = n / (WINDOW + eye.z), y = eye.y;
+  camera.position.copy(eye); const n = .5, k = n / (WINDOW + eye.z), y = eye.y;
   camera.projectionMatrix.makePerspective((-half.w - eye.x) * k, (half.w - eye.x) * k, (half.h - y) * k, (-half.h - y) * k, n, 40);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); camera.updateMatrixWorld();
 }
 
 // ---------- product ----------
 const stage = new THREE.Group(), turntable = new THREE.Group(); stage.add(turntable); scene.add(stage);
-let yaw = -.5, yawTo = -.5, spin = 0;
-const LIGHT = new THREE.Vector3(-.36, 1, -.3); // overhead, a little behind and to the left
+let yaw = -.62, yawTo = -.62, spin = 0, rise = .37, riseTo = .37; // rise: height of the viewpoint, 0 = level with the floor
+const depth = { near: 1, top: 1 }; // how far behind the pane the product stands
+const LIGHT = new THREE.Vector3(-.1, 1, -.12); // a big softbox almost straight above
 const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.copy(LIGHT); stage.add(key, key.target);
 
-// Reflections: a white room with one large soft light overhead. The viewer's side is darker, so black stays black.
+// Reflections: a white studio with one large soft light overhead. The viewer's side is darker, so the frame keeps its colour.
 function environment() {
   const W = 512, H = 256, d = new Float32Array(W * H * 4), v = new THREE.Vector3(), L = LIGHT.clone().normalize(), S = THREE.MathUtils.smoothstep;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const a = ((i + .5) / W - .5) * 2 * Math.PI, b = ((j + .5) / H - .5) * Math.PI; v.set(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
-    let l = THREE.MathUtils.lerp(v.y < 0 ? .7 : .5, .05, S(v.z, -.6, .45));                      // floor / walls
+    let l = THREE.MathUtils.lerp(v.y < 0 ? .85 : .65, .22, S(v.z, -.6, .45));                      // floor / walls
     l += 5 * S(v.dot(L), .86, .93);                                                            // main light
     l += 2.4 * S(v.y, .5, .56) * (1 - S(v.y, .9, .96)) * (1 - S(Math.abs(v.x - .35), .24, .3)) * S(v.z, -.1, .1); // strip above the viewer
     const o = (j * W + i) * 4; d[o] = l; d[o + 1] = l; d[o + 2] = l * .985; d[o + 3] = 1;
@@ -70,7 +73,10 @@ canvas.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) re
 const drop = (e) => { if (drag?.id === e.pointerId) { drag = null; canvas.classList.remove('turning'); if (!calm) yawTo += spin * 7; } };
 canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
 canvas.addEventListener('keydown', (e) => { const k = { ArrowLeft: -.3, ArrowRight: .3 }[e.key]; if (k) { yawTo += k; e.preventDefault(); } });
-for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => { const a = b.dataset.view === 'front' ? 0 : -1.25; yawTo = a + Math.round((yawTo - a) / (2 * Math.PI)) * 2 * Math.PI; });
+for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => {
+  const [a, h] = VIEWS[b.dataset.view]; riseTo = h; spin = 0;
+  yawTo = a + Math.round((yawTo - a) / (2 * Math.PI)) * 2 * Math.PI;
+});
 
 let noteT; const note = (t) => { $('#note').textContent = t; $('#note').classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => $('#note').classList.remove('on'), 5000); };
 const mark = () => $('#track').setAttribute('aria-pressed', head.on);
@@ -90,17 +96,17 @@ $('#track').addEventListener('click', () => { if (head.on) { head.stop(); mark()
 
 // ---------- frame loop ----------
 const soft = (v, lo, hi) => v < 0 ? -lo * Math.tanh(-v / lo) : hi * Math.tanh(v / hi); // eases into the limits instead of hitting them
-if (import.meta.env.DEV) window.__room = { renderer, scene, camera, shadow: () => shadow, target, head, eye, THREE, get yaw() { return yaw; }, set yaw(v) { yaw = yawTo = v; } };
+if (import.meta.env.DEV) window.__room = { pause: () => renderer.setAnimationLoop(null), renderer, scene, camera, shadow: () => shadow, target, head, eye, THREE, get yaw() { return yaw; }, set yaw(v) { yaw = yawTo = v; } };
 const fixed = params.get('eye')?.split(',').map(Number); // ?eye=x,y,z pins the viewpoint, for checking the edges
-let glasses, shadow, room, ratio = Math.min(devicePixelRatio, 2), last = 0, slow = 0, frames = 0, ready = false;
+let glasses, shadow, floor, ratio = Math.min(devicePixelRatio, 2), last = 0, slow = 0, frames = 0, ready = false;
 
 function resize() {
-  const a = innerWidth / innerHeight; half.h = a >= 1 ? Math.max(HALF_H, HALF_W / Math.max(a, HALF_W / HALF_H)) : .58; half.w = half.h * a; rest = a >= 1 ? .3 : .3 + .26 * Math.min(1, (1 - a) / .4); // tall screens look down more steeply
+  const a = innerWidth / innerHeight; half.h = a >= 1 ? Math.max(HALF_H, HALF_W / Math.max(a, HALF_W / HALF_H)) : .58; half.w = half.h * a;
   if (a >= 1 && half.w < HALF_W * .8) { half.w = HALF_W * .8; half.h = half.w / a; }
   renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
   if (!glasses) return;
-  const k = Math.min(.0104, half.w * 2 * (a >= 1 ? .98 : 1.02) / 150), z = -WINDOW - Math.max(k * 88, a >= 1 ? 0 : .85); // as big as the room allows
-  glasses.scale.setScalar(k); stage.position.set(0, -half.h, z); room.fit(Math.max(half.w, k * 135), half.h, DEPTH, -WINDOW, stage.position);
+  const k = half.w * 2 * (a >= 1 ? .66 : .8) / 150; glasses.scale.setScalar(k); WINDOW = LENS * k;
+  depth.near = 88 * k; depth.top = Math.max(depth.near, WINDOW * (160 * k / (1.56 * half.h) - 1)); // from above it is taller, so it steps back to fit
 }
 addEventListener('resize', resize);
 
@@ -108,11 +114,15 @@ function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now; const s = now / 1000;
   head.update(now);
   const tracked = head.active, idle = tracked ? .15 : now - aim.at > 2500 ? 1 : .35, drift = calm ? 0 : idle;
-  if (tracked) target.set(soft(head.pos.x * GAIN, REACH.x, REACH.x), rest + soft(head.pos.y * GAIN, REACH.down, REACH.up), soft(head.pos.z * GAIN * .8, REACH.in, REACH.out));
-  else target.set(aim.x * REACH.x * .8, rest + aim.y * REACH.up * .8, 0);
-  target.x += Math.sin(s * .31) * .045 * drift; target.y += Math.sin(s * .23 + 1) * .018 * drift; target.z += Math.sin(s * .17) * .02 * drift;
+  const up = REACH.up * WINDOW, down = Math.min(up, rise * WINDOW * .7), y = (v) => v < 0 ? v * down : v * up; // never below the floor
+  if (tracked) target.set(soft(head.pos.x * GAIN, REACH.x, REACH.x) * WINDOW, soft(head.pos.y * GAIN, down / WINDOW, REACH.up) * WINDOW, soft(head.pos.z * GAIN * .8, REACH.in, REACH.out) * WINDOW);
+  else target.set(aim.x * REACH.x * .8 * WINDOW, y(aim.y * .8), 0);
+  target.x += Math.sin(s * .31) * .02 * WINDOW * drift; target.y += Math.sin(s * .23 + 1) * .006 * WINDOW * drift; target.z += Math.sin(s * .17) * .01 * WINDOW * drift;
   eye.lerp(target, 1 - Math.exp(-dt * (tracked ? 16 : 3.2))); if (fixed) eye.fromArray(fixed);
   yaw += (yawTo - yaw) * (1 - Math.exp(-dt * 7)); turntable.rotation.y = yaw; shadow.update(yaw, glasses.scale.x);
+  // the whole set tips around the product, so each view gets its own height while the screen stays a straight window
+  rise += (riseTo - rise) * (1 - Math.exp(-dt * 5)); const over = THREE.MathUtils.smoothstep(rise, .4, 1.5), h = 18 * glasses.scale.x;
+  stage.position.set(0, -h * Math.cos(rise), -WINDOW - THREE.MathUtils.lerp(depth.near, depth.top, over) - h * Math.sin(rise)); stage.rotation.x = scene.environmentRotation.x = rise;
   placeEye(); renderer.render(scene, camera);
   // if the device cannot keep up, trade resolution for smoothness
   if (ready && !document.hidden && dt < .1) { slow += dt; if (++frames === 90) { if (slow / 90 > 1 / 48 && ratio > 1) { ratio = Math.max(1, ratio - .25); resize(); } slow = frames = 0; } }
@@ -122,9 +132,9 @@ function fail(t) { const p = document.createElement('p'); p.className = 'fail'; 
 
 try {
   await document.fonts.load('500 40px "Inter Variable"').catch(() => {}); // the lettering on the temples uses it
-  environment(); glasses = createGlasses(); turntable.add(glasses);
-  shadow = new FloorShadow(renderer, glasses, { size: FLOOR_SIZE, light: LIGHT, spread: .3, perFrame: coarse ? 16 : 32, pixels: coarse ? 768 : 1280 });
-  room = createRoom(shadow, FLOOR_SIZE); scene.add(room.mesh); resize();
+  environment(); glasses = await createGlasses(); turntable.add(glasses);
+  shadow = new FloorShadow(renderer, glasses, { size: FLOOR_SIZE, light: LIGHT, spread: .55, perFrame: coarse ? 16 : 32, pixels: coarse ? 768 : 1280 });
+  floor = createFloor(shadow, FLOOR_SIZE); stage.add(floor); resize();
   placeEye(); await renderer.compileAsync(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
   setTimeout(() => { document.body.classList.add('ready'); ready = true; }, 150);
   setTimeout(() => { if (!head.on) $('#ask').hidden = false; }, 3200);

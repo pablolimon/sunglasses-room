@@ -16,5 +16,5 @@ const noTelemetry = {
 export default defineConfig({
   base: './', plugins: [noTelemetry],
   optimizeDeps: { exclude: ['@mediapipe/tasks-vision'] },
-  build: { target: 'es2022', chunkSizeWarningLimit: 5000 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 5000, rollupOptions: { input: ['index.html', 'tryon.html'] } },
 });

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+<title>Try on: Sunglasses</title>
+<meta name="description" content="See the sunglasses on your own face, on your own device.">
+<meta name="theme-color" content="#f1f1f1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+<link rel="stylesheet" href="/src/tryon/tryon.css">
+</head>
+<body data-state="start">
+<canvas id="scene" role="img" aria-label="Your camera picture with the sunglasses on your face"></canvas>
+
+<p id="intro">See them on your own face.<br>Your camera picture stays on this device. Nothing is sent or stored.</p>
+
+<section id="scan" aria-label="Face scan">
+  <div id="oval"><video id="cam" playsinline muted></video></div>
+  <svg id="ring" viewBox="0 0 100 130" aria-hidden="true"><ellipse cx="50" cy="65" rx="49" ry="64"/><ellipse cx="50" cy="65" rx="49" ry="64" pathLength="1"/></svg>
+  <p id="hint" role="status"></p>
+</section>
+
+<p id="tip" role="status" hidden></p>
+<div id="lines" hidden>
+  <button class="line" role="slider" aria-label="Left edge of the card" aria-valuenow="0"></button>
+  <button class="line" role="slider" aria-label="Right edge of the card" aria-valuenow="0"></button>
+</div>
+
+<div class="bar">
+  <button class="pill" id="size" hidden>Exact size</button>
+  <button class="pill" id="go">Scan my face</button>
+  <a class="pill" href="./">Back</a>
+</div>
+<noscript><p class="fail">This page needs JavaScript.</p></noscript>
+<script type="module" src="/src/tryon/main.js"></script>
+</body>
+</html>

@@ -5,6 +5,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "mockup": "vite build --outDir ../mockup/viewer --emptyOutDir",
     "model": "node model/build.mjs"
   },
   "type": "module",

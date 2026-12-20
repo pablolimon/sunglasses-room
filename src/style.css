@@ -1,7 +1,7 @@
 @import '@fontsource-variable/inter/opsz.css';
 :root { --pad: clamp(16px, 1.7vw, 28px); color-scheme: light; }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #efefef; color: #0e0e0e; overscroll-behavior: none; }
+html, body { height: 100%; overflow: hidden; background: #f1f1f1; color: #0e0e0e; overscroll-behavior: none; }
 body { font: 400 14px/1.5 'Inter Variable', 'Helvetica Neue', Arial, sans-serif; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: grab; }
@@ -34,3 +34,20 @@ nav { display: flex; gap: 6px; }
 .fail { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; padding: 2rem; }
 
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; transition-delay: 0s !important; } }
+
+/* ?embed: the controls become a ruled row along the bottom, in the style of the shop page around them */
+html.embed, .embed body { overscroll-behavior: auto; } /* scrolling over the viewer scrolls the shop page */
+.embed body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #000; }
+.embed #scene { height: calc(100% - 41px); touch-action: pan-y; }
+.embed .bar { inset: auto 0 0; padding: 0; }
+.embed nav { flex: 1; gap: 0; border-top: 1px solid #000; background: #fff; }
+.embed .pill { flex: 1; height: 40px; padding: 0 4px; border-radius: 0; background: #fff; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.embed .pill + .pill { border-left: 1px solid #000; }
+.embed #track { flex: 1.5; }
+.embed .pill::after { display: none; }
+.embed .pill:hover { background: #efefef; }
+.embed .pill[data-now], .embed .pill[aria-pressed=true] { background: #000; color: #fff; }
+.embed .pill[aria-pressed=true]::before { background: #fff; }
+.embed .pill:focus-visible { outline-offset: -5px; border-radius: 0; }
+.embed #ask { inset: auto 0 41px auto; width: min(330px, 100%); padding: 13px; background: #fff; border: 1px solid #000; border-width: 1px 0 0 1px; font-size: 12px; }
+.embed #note { inset: auto 13px 54px auto; font-size: 12px; }

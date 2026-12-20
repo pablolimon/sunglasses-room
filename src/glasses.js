@@ -34,15 +34,15 @@ const lettering = () => print(1600, 350, (x) => {
 
 export async function createGlasses() {
   const p = await load(new URL('models/glasses.bin', document.baseURI)), out = new THREE.Group(), g = new THREE.Group(); out.add(g);
-  const acetate = new THREE.MeshPhysicalMaterial({ color: 0x40271f, roughness: .38, specularIntensity: .7, clearcoat: 1, clearcoatRoughness: .04 });
+  const acetate = new THREE.MeshPhysicalMaterial({ color: 0x291610, roughness: 1, specularIntensity: 0, clearcoat: 1, clearcoatRoughness: .015 });
   const add = (geo, mat, order = 0, data = {}) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; Object.assign(m.userData, data); g.add(m); return m; };
   add(p.body, acetate, 0, { shade: p.shade });
-  add(p.wall, new THREE.MeshStandardMaterial({ color: 0x120a08, roughness: .6, envMapIntensity: .5, side: THREE.DoubleSide }), 0, { decal: true }); // the groove around each lens
+  add(p.wall, new THREE.MeshStandardMaterial({ color: 0x070403, roughness: .6, side: THREE.DoubleSide }), 0, { decal: true }); // the groove around each lens
   // A tinted lens filters what is behind it (multiply), then adds its own faint reflection on top.
-  add(p.lens, new THREE.MeshBasicMaterial({ color: 0x8a6151, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }), 20, { lens: true });
+  add(p.lens, new THREE.MeshBasicMaterial({ color: 0x8b6657, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor }), 20, { lens: true });
   add(p.lens, new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: .03, ior: 1.45, specularIntensity: .1, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 21, { decal: true });
   const ink = (map, opt) => new THREE.MeshStandardMaterial({ alphaMap: map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...opt });
-  add(p.logo, ink(logo(), { color: 0xe4ebeb, emissive: 0x7d8484, roughness: .6, side: THREE.DoubleSide }), 10, { decal: true });
+  add(p.logo, ink(logo(), { color: 0xe4ebeb, emissive: 0x5c6262, roughness: .6, side: THREE.DoubleSide }), 10, { decal: true });
   add(p.text, ink(lettering(), { color: 0x0c0706, roughness: .6, opacity: .6, side: THREE.DoubleSide }), 10, { decal: true });
   g.position.z = 70; // turn on the spot, around the middle of the band
   return out;

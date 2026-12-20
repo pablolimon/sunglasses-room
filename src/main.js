@@ -5,7 +5,8 @@ import { createFloor, WHITE } from './floor.js';
 import { HeadTracker } from './head.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#scene'), coarse = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(location.search), embed = params.has('embed'); // ?embed: as a block inside a product page
+document.documentElement.classList.toggle('embed', embed);
 
 // ---------- the window ----------
 // The screen is a pane of glass, WINDOW in front of the resting eye. The eye stands LENS millimetres from the product,
@@ -34,19 +35,23 @@ const stage = new THREE.Group(), turntable = new THREE.Group(); stage.add(turnta
 let yaw = -.62, yawTo = -.62, spin = 0, rise = .37, riseTo = .37; // rise: height of the viewpoint, 0 = level with the floor
 const depth = { near: 1, top: 1 }; // how far behind the pane the product stands
 const LIGHT = new THREE.Vector3(-.1, 1, -.12); // a big softbox almost straight above
-const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.copy(LIGHT); stage.add(key, key.target);
 
-// Reflections: a white studio with one large soft light overhead. The viewer's side is darker, so the frame keeps its colour.
+// Reflections: the photo studio. A white table and backdrop, a crisp softbox overhead, and a dark room behind the camera,
+// which is what makes the gloss read: deep blacks next to sharp highlights.
 function environment() {
-  const W = 512, H = 256, d = new Float32Array(W * H * 4), v = new THREE.Vector3(), L = LIGHT.clone().normalize(), S = THREE.MathUtils.smoothstep;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const a = ((i + .5) / W - .5) * 2 * Math.PI, b = ((j + .5) / H - .5) * Math.PI; v.set(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
-    let l = THREE.MathUtils.lerp(v.y < 0 ? .85 : .65, .22, S(v.z, -.6, .45));                      // floor / walls
-    l += 5 * S(v.dot(L), .86, .93);                                                            // main light
-    l += 2.4 * S(v.y, .5, .56) * (1 - S(v.y, .9, .96)) * (1 - S(Math.abs(v.x - .35), .24, .3)) * S(v.z, -.1, .1); // strip above the viewer
-    const o = (j * W + i) * 4; d[o] = l; d[o + 1] = l; d[o + 2] = l * .985; d[o + 3] = 1;
+  const W = coarse ? 1024 : 2048, H = W / 2, d = new Uint16Array(W * H * 4), S = THREE.MathUtils.smoothstep, half = THREE.DataUtils.toHalfFloat, one = half(1);
+  const box = (x, a, b, e) => S(x, a - e, a + e) * (1 - S(x, b - e, b + e));
+  const ca = Float32Array.from({ length: W }, (_, i) => Math.cos(((i + .5) / W - .5) * 2 * Math.PI)), sa = Float32Array.from({ length: W }, (_, i) => Math.sin(((i + .5) / W - .5) * 2 * Math.PI));
+  for (let j = 0; j < H; j++) {
+    const b = ((j + .5) / H - .5) * Math.PI, y = Math.sin(b), c = Math.cos(b);
+    for (let i = 0; i < W; i++) {
+      const x = ca[i] * c, z = sa[i] * c, back = 1 - S(z, -.75, .15); let l = .03 + .82 * back * (1 - S(y, .75, .95)); // dark room, white backdrop
+      if (y < 0) l = Math.max(l, .85 * (1 - S(z / -y, 1.25, 1.45)) * (1 - .35 * S(Math.abs(x / y), 1.2, 5)));                 // table, ending in front of the camera
+      else if (y > .2) { const u = x / y, v = z / y; l = Math.max(l, 3.2 * box(u, -1.7, 1.7, .05) * box(v, -1.3, .95, .04)); l += 9 * box(u, -.75, .75, .03) * box(v, .2, .48, .02); } // softbox and its hot strip
+      const o = (j * W + i) * 4, h = half(l); d[o] = d[o + 1] = d[o + 2] = h; d[o + 3] = one;
+    }
   }
-  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.FloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   const p = new THREE.PMREMGenerator(renderer); scene.environment = p.fromEquirectangular(t).texture; p.dispose(); t.dispose();
 }
 
@@ -69,11 +74,13 @@ async function startTilt() {
 
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('turning'); spin = 0; startTilt(); });
-canvas.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; const d = (e.clientX - drag.x) / Math.min(innerWidth, 900) * 4.2; drag.x = e.clientX; yawTo += d; spin = d; });
+canvas.addEventListener('pointermove', (e) => { if (drag?.id !== e.pointerId) return; const d = (e.clientX - drag.x) / Math.min(innerWidth, 900) * 4.2; drag.x = e.clientX; yawTo += d; spin = d; current(); });
 const drop = (e) => { if (drag?.id === e.pointerId) { drag = null; canvas.classList.remove('turning'); if (!calm) yawTo += spin * 7; } };
 canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
 canvas.addEventListener('keydown', (e) => { const k = { ArrowLeft: -.3, ArrowRight: .3 }[e.key]; if (k) { yawTo += k; e.preventDefault(); } });
-for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => {
+const views = [...document.querySelectorAll('[data-view]')], current = (b) => views.forEach((v) => v.toggleAttribute('data-now', v === b));
+for (const b of views) b.addEventListener('click', () => {
+  current(b);
   const [a, h] = VIEWS[b.dataset.view]; riseTo = h; spin = 0;
   yawTo = a + Math.round((yawTo - a) / (2 * Math.PI)) * 2 * Math.PI;
 });
@@ -101,9 +108,9 @@ const fixed = params.get('eye')?.split(',').map(Number); // ?eye=x,y,z pins the 
 let glasses, shadow, floor, ratio = Math.min(devicePixelRatio, 2), last = 0, slow = 0, frames = 0, ready = false;
 
 function resize() {
-  const a = innerWidth / innerHeight; half.h = a >= 1 ? Math.max(HALF_H, HALF_W / Math.max(a, HALF_W / HALF_H)) : .58; half.w = half.h * a;
+  const high = innerHeight - (embed ? 41 : 0), a = innerWidth / high; half.h = a >= 1 ? Math.max(HALF_H, HALF_W / Math.max(a, HALF_W / HALF_H)) : .58; half.w = half.h * a;
   if (a >= 1 && half.w < HALF_W * .8) { half.w = HALF_W * .8; half.h = half.w / a; }
-  renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, high, false);
   if (!glasses) return;
   const k = half.w * 2 * (a >= 1 ? .66 : .8) / 150; glasses.scale.setScalar(k); WINDOW = LENS * k;
   depth.near = 88 * k; depth.top = Math.max(depth.near, WINDOW * (160 * k / (1.56 * half.h) - 1)); // from above it is taller, so it steps back to fit
@@ -122,7 +129,7 @@ function frame(now) {
   yaw += (yawTo - yaw) * (1 - Math.exp(-dt * 7)); turntable.rotation.y = yaw; shadow.update(yaw, glasses.scale.x);
   // the whole set tips around the product, so each view gets its own height while the screen stays a straight window
   rise += (riseTo - rise) * (1 - Math.exp(-dt * 5)); const over = THREE.MathUtils.smoothstep(rise, .4, 1.5), h = 18 * glasses.scale.x;
-  stage.position.set(0, -h * Math.cos(rise), -WINDOW - THREE.MathUtils.lerp(depth.near, depth.top, over) - h * Math.sin(rise)); stage.rotation.x = scene.environmentRotation.x = rise;
+  stage.position.set(0, -h * Math.cos(rise), -WINDOW - THREE.MathUtils.lerp(depth.near, depth.top, over) - h * Math.sin(rise)); stage.rotation.x = rise; scene.environmentRotation.x = THREE.MathUtils.lerp(rise, .66, over); // from above, the dark room stays behind the viewer
   placeEye(); renderer.render(scene, camera);
   // if the device cannot keep up, trade resolution for smoothness
   if (ready && !document.hidden && dt < .1) { slow += dt; if (++frames === 90) { if (slow / 90 > 1 / 48 && ratio > 1) { ratio = Math.max(1, ratio - .25); resize(); } slow = frames = 0; } }
@@ -136,6 +143,7 @@ try {
   shadow = new FloorShadow(renderer, glasses, { size: FLOOR_SIZE, light: LIGHT, spread: .55, perFrame: coarse ? 16 : 32, pixels: coarse ? 768 : 1280 });
   floor = createFloor(shadow, FLOOR_SIZE); stage.add(floor); resize();
   placeEye(); await renderer.compileAsync(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
+  new IntersectionObserver(([e]) => { last = performance.now(); renderer.setAnimationLoop(e.isIntersecting ? frame : null); }).observe(canvas); // rests while scrolled out of sight
   setTimeout(() => { document.body.classList.add('ready'); ready = true; }, 150);
-  setTimeout(() => { if (!head.on) $('#ask').hidden = false; }, 3200);
+  setTimeout(() => { if (!head.on && !embed) $('#ask').hidden = false; }, 3200);
 } catch (e) { console.error(e); fail('The page did not load. Refresh to try again.'); }

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:">
+<title>Sunglasses</title>
+<meta name="description" content="A pair of black and gold sunglasses in a white room. Move your head to look around them.">
+<meta name="theme-color" content="#f4f4f3">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="scene" role="img" tabindex="0" aria-label="Black acetate sunglasses with a gold lower rim, in an empty white room. Drag, or use the left and right arrow keys, to turn them."></canvas>
+
+<header class="bar ui">
+  <nav aria-label="View">
+    <button class="pill" data-view="front">Front</button>
+    <button class="pill" data-view="side">Side</button>
+    <button class="pill" id="track" aria-pressed="false">Head tracking</button>
+  </nav>
+</header>
+
+<section id="ask" class="ui" hidden aria-labelledby="ask-title">
+  <p id="ask-title">This page can use your webcam to see where your head is, and move the view to match.</p>
+  <p>The video is processed on your device. Nothing is recorded or sent.</p>
+  <p class="actions"><button class="link" id="allow">Use camera</button><button class="link quiet" id="deny">Not now</button></p>
+</section>
+
+<p id="note" role="status"></p>
+<video id="cam" playsinline muted hidden></video>
+<noscript><p class="fail">This page is a 3D scene and needs JavaScript.</p></noscript>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

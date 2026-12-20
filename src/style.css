@@ -18,7 +18,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .bar { position: fixed; inset: 0 0 auto; padding: calc(var(--pad) * .8 + env(safe-area-inset-top)) var(--pad) 0; display: flex; justify-content: flex-end; align-items: center; pointer-events: none; }
 .bar > * { pointer-events: auto; }
 nav { display: flex; gap: 6px; }
-.pill { font-size: 11.5px; line-height: 1; padding: 7px 11px; border-radius: 99px; background: rgb(0 0 0 / .055); position: relative; transition: background .3s; }
+.pill { color: inherit; text-decoration: none; font-size: 11.5px; line-height: 1; padding: 7px 11px; border-radius: 99px; background: rgb(0 0 0 / .055); position: relative; transition: background .3s; }
 .pill::after { content: ''; position: absolute; inset: -9px -3px; } /* larger touch target */
 .pill:hover, .pill[aria-pressed=true] { background: rgb(0 0 0 / .11); }
 .pill[aria-pressed=true]::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 9px; background: #0e0e0e; margin-right: 6px; vertical-align: 1.5px; }
@@ -43,7 +43,7 @@ html.embed, .embed body { overscroll-behavior: auto; } /* scrolling over the vie
 .embed nav { flex: 1; gap: 0; border-top: 1px solid #000; background: #fff; }
 .embed .pill { flex: 1; height: 40px; padding: 0 4px; border-radius: 0; background: #fff; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
 .embed .pill + .pill { border-left: 1px solid #000; }
-.embed #track { flex: 1.5; }
+.embed #track { flex: 1.5; } .embed a.pill { display: none; } /* the shop page has its own try-on section */
 .embed .pill::after { display: none; }
 .embed .pill:hover { background: #efefef; }
 .embed .pill[data-now], .embed .pill[aria-pressed=true] { background: #000; color: #fff; }

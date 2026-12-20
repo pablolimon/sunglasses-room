@@ -3,6 +3,7 @@ import { createGlasses } from './glasses.js';
 import { FloorShadow } from './shadow.js';
 import { createFloor, WHITE } from './floor.js';
 import { HeadTracker } from './head.js';
+import { studio } from './studio.js';
 
 const $ = (s) => document.querySelector(s), canvas = $('#scene'), coarse = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const params = new URLSearchParams(location.search), embed = params.has('embed'); // ?embed: as a block inside a product page
@@ -36,25 +37,6 @@ const stage = new THREE.Group(), turntable = new THREE.Group(); stage.add(turnta
 let yaw = -.62, yawTo = -.62, spin = 0, rise = .37, riseTo = .37, over = 0; // rise: height of the viewpoint, 0 = level with the floor
 const depth = { near: 1, top: 1 }; // how far behind the pane the product stands
 const LIGHT = new THREE.Vector3(-.1, 1, -.12); // a big softbox almost straight above
-
-// Reflections: the photo studio. A white table and backdrop, a crisp softbox overhead, and a dark room behind the camera,
-// which is what makes the gloss read: deep blacks next to sharp highlights.
-function environment() {
-  const W = coarse ? 1024 : 2048, H = W / 2, d = new Uint16Array(W * H * 4), S = THREE.MathUtils.smoothstep, half = THREE.DataUtils.toHalfFloat, one = half(1);
-  const box = (x, a, b, e) => S(x, a - e, a + e) * (1 - S(x, b - e, b + e));
-  const ca = Float32Array.from({ length: W }, (_, i) => Math.cos(((i + .5) / W - .5) * 2 * Math.PI)), sa = Float32Array.from({ length: W }, (_, i) => Math.sin(((i + .5) / W - .5) * 2 * Math.PI));
-  for (let j = 0; j < H; j++) {
-    const b = ((j + .5) / H - .5) * Math.PI, y = Math.sin(b), c = Math.cos(b);
-    for (let i = 0; i < W; i++) {
-      const x = ca[i] * c, z = sa[i] * c, back = 1 - S(z, -.75, .15); let l = .03 + .82 * back * (1 - S(y, .75, .95)); // dark room, white backdrop
-      if (y < 0) l = Math.max(l, .85 * (1 - S(z / -y, 1.25, 1.45)) * (1 - .35 * S(Math.abs(x / y), 1.2, 5)));                 // table, ending in front of the camera
-      else if (y > .2) { const u = x / y, v = z / y; l = Math.max(l, 3.2 * box(u, -1.7, 1.7, .05) * box(v, -1.3, .95, .04)); l += 9 * box(u, -.75, .75, .03) * box(v, .2, .48, .02); } // softbox and its hot strip
-      const o = (j * W + i) * 4, h = half(l); d[o] = d[o + 1] = d[o + 2] = h; d[o + 3] = one;
-    }
-  }
-  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-  const p = new THREE.PMREMGenerator(renderer); scene.environment = p.fromEquirectangular(t).texture; p.dispose(); t.dispose();
-}
 
 // ---------- input ----------
 const head = new HeadTracker($('#cam')), aim = { x: 0, y: 0, at: -1e9 }, tilt = { on: false, rest: null };
@@ -143,7 +125,7 @@ function fail(t) { const p = document.createElement('p'); p.className = 'fail'; 
 
 try {
   await document.fonts.load('500 40px "Inter Variable"').catch(() => {}); // the lettering on the temples uses it
-  environment(); glasses = await createGlasses(); turntable.add(glasses);
+  scene.environment = studio(renderer, coarse); glasses = await createGlasses(); turntable.add(glasses);
   shadow = new FloorShadow(renderer, glasses, { size: FLOOR_SIZE, light: LIGHT, spread: .55, perFrame: coarse ? 16 : 32, pixels: coarse ? 768 : 1280 });
   floor = createFloor(shadow, FLOOR_SIZE); stage.add(floor); resize();
   placeEye(0, 0); await renderer.compileAsync(scene, camera); last = performance.now(); renderer.setAnimationLoop(frame);
